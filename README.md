@@ -1,5 +1,7 @@
 # Karelia Tickets
 
+**[Buy on the Statamic Marketplace](https://statamic.com/addons/karelia-labs/karelia-tickets)** · [Product page](https://karelialabs.com/tools/karelia-tickets) · [Documentation](https://ziroxonline111.github.io/karelia-labs/products/karelia-tickets/docs/)
+
 Sell event tickets from your Statamic site with Stripe Checkout. Buyers pick their tickets on your event page, pay with Stripe and get QR tickets by email. At the door you check them in with a phone.
 
 - **Ticket types per event**: early bird, standard, student, free guest list. Each with a price, how many there are, when sales end and the most per order.
