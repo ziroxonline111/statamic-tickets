@@ -21,9 +21,37 @@ final class Event
         return $entry && in_array($entry->collectionHandle(), Settings::collections(), true) ? new self($entry) : null;
     }
 
+    /**
+     * The original entry's id. On a multi-site, every translation of an event
+     * sells from the same tickets, so orders and capacity use this id.
+     */
     public function id(): string
     {
+        return (string) $this->entry->root()->id();
+    }
+
+    /** The entry's own id, e.g. the translation the buyer is on. The ticket form posts this. */
+    public function entryId(): string
+    {
         return (string) $this->entry->id();
+    }
+
+    /** The original entry and all its translations. Orders from before 1.0.1 may name a translation. */
+    public function ids(): array
+    {
+        $root = $this->entry->root();
+
+        return collect([(string) $root->id()])
+            ->merge($root->descendants()->map(fn ($entry) => (string) $entry->id())->values())
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /** The event as its original entry, e.g. for the Control Panel. */
+    public function original(): self
+    {
+        return new self($this->entry->root());
     }
 
     public function title(): string
@@ -129,13 +157,18 @@ final class Event
         return $this->types()[$id] ?? null;
     }
 
-    /** Tickets taken per type: paid, plus pending orders that still hold theirs. */
-    public function taken(?string $exceptOrder = null): array
+    /**
+     * Tickets taken per type: paid, plus pending orders that still hold theirs.
+     *
+     * @param  string|array<int, string>|null  $except  orders that do not count
+     */
+    public function taken(string|array|null $except = null): array
     {
         $taken = [];
+        $except = (array) $except;
 
-        foreach (app(OrderRepository::class)->forEvent($this->id()) as $order) {
-            if ($order->id() === $exceptOrder || ! $order->holdsTickets()) {
+        foreach (app(OrderRepository::class)->forEvent($this->ids()) as $order) {
+            if (in_array($order->id(), $except, true) || ! $order->holdsTickets()) {
                 continue;
             }
 
@@ -148,7 +181,7 @@ final class Event
     }
 
     /** How many of a type can still be bought, or null for no limit. */
-    public function left(string $typeId, ?string $exceptOrder = null): ?int
+    public function left(string $typeId, string|array|null $except = null): ?int
     {
         $type = $this->type($typeId);
 
@@ -156,7 +189,7 @@ final class Event
             return $type ? null : 0;
         }
 
-        return max(0, $type['quantity'] - ($this->taken($exceptOrder)[$typeId] ?? 0));
+        return max(0, $type['quantity'] - ($this->taken($except)[$typeId] ?? 0));
     }
 
     public function onSale(array $type): bool

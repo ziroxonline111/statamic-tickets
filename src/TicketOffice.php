@@ -26,57 +26,129 @@ class TicketOffice
      *
      * @param  array<string, int|string>  $quantities  ticket type id => quantity
      * @param  array{name: string, email: string}  $buyer
+     * @param  string|null  $holder  a hash of the buyer's browser session, to know their own earlier hold
      *
      * @throws ValidationException
      */
-    public function reserve(Event $event, array $quantities, array $buyer, ?string $site = null): Order
+    public function reserve(Event $event, array $quantities, array $buyer, ?string $site = null, ?string $holder = null): Order
     {
         $quantities = array_filter(array_map(fn ($q) => (int) $q, $quantities), fn ($q) => $q > 0);
 
         if (! $event->selling()) {
-            throw ValidationException::withMessages(['tickets' => __('Tickets for this event are not on sale.')]);
+            throw ValidationException::withMessages(['tickets' => Lang::get('Tickets for this event are not on sale.')]);
         }
 
         if ($quantities === []) {
-            throw ValidationException::withMessages(['tickets' => __('Choose at least one ticket.')]);
+            throw ValidationException::withMessages(['tickets' => Lang::get('Choose at least one ticket.')]);
         }
 
-        return $this->forEvent($event->id(), function () use ($event, $quantities, $buyer, $site) {
-            $lines = [];
+        // The same buyer starting again in the same browser (the back button,
+        // another quantity) replaces their own unpaid hold instead of being blocked
+        // by it. Only when the new choice fits without it, and before the event is
+        // locked: Stripe is asked about the old checkout, and a slow answer must
+        // never hold up other buyers or outlast the lock.
+        $own = $this->ownHolds($event, (string) ($buyer['email'] ?? ''), $holder);
 
-            foreach ($quantities as $typeId => $quantity) {
-                $type = $event->type((string) $typeId);
+        if ($own) {
+            $this->lines($event, $quantities, array_map(fn (Order $o) => $o->id(), $own));
 
-                if (! $type) {
-                    throw ValidationException::withMessages(['tickets' => __('That ticket type is no longer available.')]);
-                }
-
-                if (! $event->onSale($type)) {
-                    throw ValidationException::withMessages(['tickets' => __('Sales for :name have ended.', ['name' => $type['name']])]);
-                }
-
-                if ($quantity > $type['max_per_order']) {
-                    throw ValidationException::withMessages(['tickets' => __('You can buy at most :max :name tickets per order.', ['max' => $type['max_per_order'], 'name' => $type['name']])]);
-                }
-
-                $left = $event->left($type['id']);
-
-                if ($left !== null && $quantity > $left) {
-                    throw ValidationException::withMessages(['tickets' => $left === 0
-                        ? __(':name is sold out.', ['name' => $type['name']])
-                        : trans_choice('Only :left :name ticket is left.|Only :left :name tickets are left.', $left, ['left' => $left, 'name' => $type['name']]),
-                    ]);
-                }
-
-                $lines[] = ['type' => $type['id'], 'name' => $type['name'], 'unit' => $type['price'], 'quantity' => $quantity];
+            foreach ($own as $old) {
+                $this->replaceHold($old);
             }
+        }
+
+        return $this->forEvent($event->id(), function () use ($event, $quantities, $buyer, $site, $holder) {
+            // Checked again under the lock: a replaced hold that was paid after all still counts.
+            $lines = $this->lines($event, $quantities);
 
             $order = Order::make($this->eventSummary($event), $buyer, $lines, Settings::currency());
             $order->set('site', $site);
+            $order->set('holder', $holder);
             $order->set('expires_at', now()->addMinutes(Settings::reservationMinutes())->toIso8601String());
 
             return $this->orders->save($order);
         });
+    }
+
+    /**
+     * The order lines for the chosen tickets, or an error the buyer can act on.
+     *
+     * @param  array<int, string>  $ignoring  holds that do not count, e.g. the buyer's own earlier one
+     *
+     * @throws ValidationException
+     */
+    private function lines(Event $event, array $quantities, array $ignoring = []): array
+    {
+        $lines = [];
+
+        foreach ($quantities as $typeId => $quantity) {
+            $type = $event->type((string) $typeId);
+
+            if (! $type) {
+                throw ValidationException::withMessages(['tickets' => Lang::get('That ticket type is no longer available.')]);
+            }
+
+            if (! $event->onSale($type)) {
+                throw ValidationException::withMessages(['tickets' => Lang::get('Sales for :name have ended.', ['name' => $type['name']])]);
+            }
+
+            if ($quantity > $type['max_per_order']) {
+                throw ValidationException::withMessages(['tickets' => Lang::get('You can buy at most :max :name tickets per order.', ['max' => $type['max_per_order'], 'name' => $type['name']])]);
+            }
+
+            $left = $event->left($type['id'], $ignoring);
+
+            if ($left !== null && $quantity > $left) {
+                throw ValidationException::withMessages(['tickets' => $left === 0
+                    ? Lang::get(':name is sold out.', ['name' => $type['name']])
+                    : Lang::choice('Only :left :name ticket is left.|Only :left :name tickets are left.', $left, ['left' => $left, 'name' => $type['name']]),
+                ]);
+            }
+
+            $lines[] = ['type' => $type['id'], 'name' => $type['name'], 'unit' => $type['price'], 'quantity' => $quantity];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * The buyer's own unpaid holds for this event: same email and same browser,
+     * so knowing someone's email is not enough to end their checkout. Bank
+     * payments on their way are never included.
+     *
+     * @return array<int, Order>
+     */
+    private function ownHolds(Event $event, string $email, ?string $holder): array
+    {
+        if ($email === '' || ! $holder) {
+            return [];
+        }
+
+        $this->orders->flush();
+
+        return $this->orders->forEvent($event->ids())
+            ->filter(fn (Order $o) => $o->isPending() && ! $o->isAwaitingPayment() && $o->holdsTickets()
+                && hash_equals((string) $o->get('holder'), $holder)
+                && strcasecmp((string) $o->get('buyer.email'), $email) === 0)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Ends an earlier hold of the same buyer. Its Stripe session is closed first
+     * so it cannot be paid later; if it was paid in the meantime, it is kept.
+     */
+    private function replaceHold(Order $order): void
+    {
+        if ($session = $order->get('stripe.session')) {
+            rescue(fn () => $this->stripe->expireCheckout($session), report: false);
+        }
+
+        $order = rescue(fn () => $this->syncFromStripe($order), $order, report: false);
+
+        if ($order->isPending() && ! $order->isAwaitingPayment()) {
+            $this->release($order, Order::CANCELLED);
+        }
     }
 
     /**
@@ -214,7 +286,7 @@ class TicketOffice
     public function refund(Order $order, ?string $by = null): Order
     {
         if (! $order->isPaid()) {
-            throw new \RuntimeException(__('Only paid orders can be refunded.'));
+            throw new \RuntimeException(Lang::get('Only paid orders can be refunded.'));
         }
 
         if ($order->total() === 0) {
@@ -222,7 +294,7 @@ class TicketOffice
         }
 
         if (! $order->paymentIntent()) {
-            throw new \RuntimeException(__('This order has no Stripe payment to refund.'));
+            throw new \RuntimeException(Lang::get('This order has no Stripe payment to refund.'));
         }
 
         try {
@@ -272,7 +344,7 @@ class TicketOffice
             }
 
             if ($order->isPaid() && $order->total() > 0) {
-                throw new \RuntimeException(__('Refund paid orders instead, so the buyer gets their money back.'));
+                throw new \RuntimeException(Lang::get('Refund paid orders instead, so the buyer gets their money back.'));
             }
 
             $order->set('status', Order::CANCELLED)->set('cancelled_at', now()->toIso8601String())->set('cancelled_by', $by);
@@ -291,7 +363,7 @@ class TicketOffice
         $type = $event->type($typeId);
 
         if (! $type) {
-            throw ValidationException::withMessages(['type' => __('Choose a ticket type.')]);
+            throw ValidationException::withMessages(['type' => Lang::get('Choose a ticket type.')]);
         }
 
         $order = $this->forEvent($event->id(), function () use ($event, $type, $quantity, $guest, $by) {
@@ -322,7 +394,9 @@ class TicketOffice
         $order = $this->orders->find($order->id()) ?? $order;
 
         try {
-            $mail = Mail::to($order->get('buyer.email'), $order->get('buyer.name'));
+            // In the buyer's language, also when Stripe's webhook sends it.
+            $mail = Mail::to($order->get('buyer.email'), $order->get('buyer.name'))
+                ->locale(Language::of($order->get('site')) ?? app()->getLocale());
 
             if ($copy = Settings::orderCopyTo()) {
                 $mail->bcc($copy);
@@ -357,13 +431,13 @@ class TicketOffice
         $code = $this->normaliseCode($code);
 
         if ($code === '') {
-            return ['result' => 'unknown', 'message' => __('No ticket code.')];
+            return ['result' => 'unknown', 'message' => Lang::get('No ticket code.')];
         }
 
         $this->orders->flush();
 
         if (! $found = $this->orders->findTicket($code)) {
-            return ['result' => 'unknown', 'message' => __('No ticket with code :code.', ['code' => $code])];
+            return ['result' => 'unknown', 'message' => Lang::get('No ticket with code :code.', ['code' => $code])];
         }
 
         // Two scanners can check in two tickets from the same order at once.
@@ -372,20 +446,21 @@ class TicketOffice
             $ticket = $order->ticket($code) ?? $found[1];
             $base = ['ticket' => $ticket, 'order' => $order->number(), 'event' => $order->eventTitle(), 'buyer' => $order->get('buyer.name')];
 
-            if ($eventId && $order->eventId() !== $eventId) {
-                return $base + ['result' => 'wrong_event', 'message' => __('This ticket is for :event.', ['event' => $order->eventTitle()])];
+            // Compare original entries: a ticket bought on a translated page is for the same event.
+            if ($eventId && $this->rootEventId($order->eventId()) !== $this->rootEventId($eventId)) {
+                return $base + ['result' => 'wrong_event', 'message' => Lang::get('This ticket is for :event.', ['event' => $order->eventTitle()])];
             }
 
             if (! $order->isPaid() || ($ticket['status'] ?? 'valid') !== 'valid') {
                 return $base + ['result' => 'void', 'message' => match ($order->status()) {
-                    Order::REFUNDED => __('This ticket was refunded.'),
-                    Order::CANCELLED => __('This ticket was cancelled.'),
-                    default => __('This ticket is not paid.'),
+                    Order::REFUNDED => Lang::get('This ticket was refunded.'),
+                    Order::CANCELLED => Lang::get('This ticket was cancelled.'),
+                    default => Lang::get('This ticket is not paid.'),
                 }];
             }
 
             if (! empty($ticket['checked_in_at'])) {
-                return $base + ['result' => 'already', 'checked_in_at' => $ticket['checked_in_at'], 'message' => __('Already checked in.')];
+                return $base + ['result' => 'already', 'checked_in_at' => $ticket['checked_in_at'], 'message' => Lang::get('Already checked in.')];
             }
 
             $now = now()->toIso8601String();
@@ -394,7 +469,7 @@ class TicketOffice
 
             return array_merge($base, [
                 'result' => 'ok',
-                'message' => __('Welcome!'),
+                'message' => Lang::get('Welcome!'),
                 'ticket' => $order->ticket($code),
                 'checked_in_at' => $now,
             ]);
@@ -477,6 +552,11 @@ class TicketOffice
         return $code;
     }
 
+    private function rootEventId(string $id): string
+    {
+        return Event::find($id)?->id() ?? $id;
+    }
+
     private function eventSummary(Event $event): array
     {
         return array_merge($event->summary(), ['date_label' => $event->dateLabel(), 'note' => $event->note()]);
@@ -505,7 +585,7 @@ class TicketOffice
         try {
             return Cache::lock($key, 20)->block(10, $callback);
         } catch (LockTimeoutException) {
-            throw ValidationException::withMessages(['tickets' => __('Many people are buying right now. Please try again.')]);
+            throw ValidationException::withMessages(['tickets' => Lang::get('Many people are buying right now. Please try again.')]);
         }
     }
 }

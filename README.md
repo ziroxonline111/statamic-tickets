@@ -5,7 +5,7 @@
 Sell event tickets from your Statamic site with Stripe Checkout. Buyers pick their tickets on your event page, pay with Stripe and get QR tickets by email. At the door you check them in with a phone.
 
 - **Ticket types per event**: early bird, standard, student, free guest list. Each with a price, how many there are, when sales end and the most per order.
-- **No overselling**: tickets are held while the buyer pays and released if they give up. The last seat cannot be sold twice.
+- **No overselling**: tickets are held while the buyer pays and released if they give up. The last seat cannot be sold twice, and on a multi-site every translation of an event sells from the same tickets.
 - **Stripe Checkout**: cards, Apple Pay, Google Pay and the other methods you switch on in Stripe. Bank payments that arrive days later hold their tickets until they do.
 - **QR tickets** on a printable ticket page, sent by email with the codes and a calendar file.
 - **Check-in on a phone**: scan with the camera or type the code. Green for welcome, amber for already in, red for refunded or the wrong event.
@@ -119,7 +119,7 @@ php artisan vendor:publish --tag=statamic-tickets-views
 3. Stripe sends them back to their ticket page and calls the webhook. Whichever comes first issues the tickets; the other changes nothing.
 4. They get an email with the ticket codes, a link to the ticket page with the QR codes, and the event as a calendar file.
 
-If they go back from Stripe without paying, the order is cancelled, the Stripe session is closed and the tickets go back on sale. Free tickets skip Stripe and are issued straight away.
+If they go back from Stripe without paying, the order is cancelled, the Stripe session is closed and the tickets go back on sale. If they come back with the browser's back button and start again in the same browser, their new order replaces their own earlier one, so they are never blocked by tickets they hold themselves. Free tickets skip Stripe and are issued straight away.
 
 ## At the door
 
@@ -137,9 +137,27 @@ On an event's page under **Tools → Tickets**, each order has a menu:
 
 **Add free tickets** issues tickets for guests, press or staff without payment, optionally by email. They count towards the number available.
 
+## Languages
+
+The ticket form, the ticket page, the email and the calendar file come in the language of the event page: English, Swedish, German, French, Dutch, Spanish, Danish, Norwegian (Bokmål) and Finnish. A language with a region, such as Swiss German, gets its language, and a Norwegian site set up as `no` or `nn` gets Bokmål. Other languages get English. On a multi-site, a buyer on your Swedish page gets Swedish, also in the email that Stripe's webhook triggers. These texts are Karelia Tickets' own and do not change the Control Panel's. To change a line, or to add a language, put it in your site's own `lang/<locale>.json` with the English line as the key:
+
+```json
+{
+    "Get tickets": "Boka nu"
+}
+```
+
+The Control Panel pages are in English. The answers at check-in, and the messages when a refund or cancellation is not allowed, follow the language chosen for the Control Panel, when it is one of the languages above.
+
 ## Where orders are kept
 
-Orders are JSON files in `storage/statamic/karelia-tickets/orders`, one per order, outside git. They hold the buyer's name and email address, the tickets and the Stripe payment ID. No card details ever reach your site. Back up the storage folder with the rest of your site.
+Orders are JSON files in `storage/statamic/karelia-tickets/orders`, one per order, outside git. They hold the buyer's name and email address, the tickets and the Stripe payment ID. While an order waits for payment it also keeps a hash of the buyer's browser session, so starting again replaces only their own hold; it is removed once the order is paid, cancelled or expired. No card details ever reach your site. Back up the storage folder with the rest of your site.
+
+Next to them, `index/` holds small lookup files so a check-in or a payment finds its order straight away, however many orders there are. It is built from the orders by itself; to build it in one go (for example right after updating a big site from 1.0, or after copying order files in by hand):
+
+```bash
+php please tickets:index
+```
 
 ## Configuration
 
@@ -173,6 +191,7 @@ php artisan vendor:publish --tag=statamic-tickets-config
 - The price you set is what the buyer pays. Karelia Tickets does not add tax on top.
 - Camera scanning needs HTTPS (or localhost) and permission for the camera. Typing the code always works.
 - On sites with several servers, use a shared cache store (Redis, database) so the locks that stop overselling are shared too.
+- Each purchase reads the orders of that one event, which is quick up to a few thousand orders per event. Check-ins and payments stay instant at any size.
 
 ## Support
 

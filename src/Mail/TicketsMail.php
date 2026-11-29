@@ -2,6 +2,7 @@
 
 namespace KareliaLabs\Tickets\Mail;
 
+use KareliaLabs\Tickets\Lang;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Mail\Mailables\Content;
@@ -20,7 +21,7 @@ class TicketsMail extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: __('Your tickets: :event', ['event' => $this->order->eventTitle()]));
+        return new Envelope(subject: Lang::get('Your tickets: :event', ['event' => $this->order->eventTitle()]));
     }
 
     public function content(): Content

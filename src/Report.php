@@ -16,13 +16,13 @@ class Report
     /** @return Collection<int, Event> upcoming first (soonest at the top), then past events */
     public function events(): Collection
     {
-        $withOrders = $this->orders->all()->map(fn (Order $o) => $o->eventId())->unique()->flip();
-
         return Entry::query()
             ->whereIn('collection', Settings::collections())
             ->get()
-            ->map(fn ($entry) => new Event($entry))
-            ->filter(fn (Event $e) => $e->entry->value('tickets_enabled') || $withOrders->has($e->id()))
+            // A translated event is one event: list it once, as its original entry.
+            ->map(fn ($entry) => (new Event($entry))->original())
+            ->unique(fn (Event $e) => $e->id())
+            ->filter(fn (Event $e) => $e->entry->value('tickets_enabled') || $this->orders->hasOrdersFor($e->ids()))
             ->sortBy(function (Event $e) {
                 $date = $e->date();
 
@@ -37,7 +37,7 @@ class Report
 
     public function summary(Event $event): array
     {
-        $orders = $this->orders->forEvent($event->id());
+        $orders = $this->orders->forEvent($event->ids());
         $paid = $orders->filter(fn (Order $o) => $o->isPaid());
         $types = $event->types();
         $capacity = $types && collect($types)->every(fn ($t) => $t['quantity'] !== null)
@@ -69,7 +69,7 @@ class Report
 
     public function types(Event $event): array
     {
-        $orders = $this->orders->forEvent($event->id());
+        $orders = $this->orders->forEvent($event->ids());
         $sold = [];
         $held = [];
 
@@ -99,8 +99,7 @@ class Report
     /** Tickets sold and money taken over the last days, all events together. */
     public function recent(int $days = 30): array
     {
-        $since = now()->subDays($days);
-        $paid = $this->orders->all()->filter(fn (Order $o) => $o->isPaid() && $o->get('paid_at') && Carbon::parse($o->get('paid_at'))->gte($since));
+        $paid = $this->orders->paidSince(now()->subDays($days));
 
         return [
             'days' => $days,

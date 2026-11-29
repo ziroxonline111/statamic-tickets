@@ -80,8 +80,8 @@ class OrdersController extends CpController
         ]);
 
         $order = $office->complimentary($event, $data['type'], (int) $data['quantity'], [
-            'name' => trim($data['name']),
-            'email' => strtolower(trim((string) ($data['email'] ?? ''))),
+            'name' => mb_scrub(trim($data['name']), 'UTF-8'),
+            'email' => mb_scrub(strtolower(trim((string) ($data['email'] ?? ''))), 'UTF-8'),
         ], (bool) ($data['send'] ?? false), $this->by());
 
         return response()->json([

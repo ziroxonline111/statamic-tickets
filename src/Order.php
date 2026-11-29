@@ -196,7 +196,7 @@ final class Order
 
     public function formattedTotal(): string
     {
-        return $this->isFree() ? __('Free') : Money::format($this->total(), $this->currency());
+        return $this->isFree() ? Lang::get('Free') : Money::format($this->total(), $this->currency());
     }
 
     public function toArray(): array

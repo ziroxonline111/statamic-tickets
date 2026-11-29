@@ -1,6 +1,7 @@
 @php
+    use KareliaLabs\Tickets\Lang;
     use KareliaLabs\Tickets\Order;
-    $title = $order->isPaid() ? __('Your tickets') : __('Your order');
+    $title = $order->isPaid() ? Lang::get('Your tickets') : Lang::get('Your order');
     $count = count($tickets);
 @endphp
 <!doctype html>
@@ -63,40 +64,40 @@ h1{font-size:1.75rem;line-height:1.2;margin:.25rem 0}
 
     @if ($order->isPaid())
         <section class="status ok" role="status">
-            <h2>{{ trans_choice('You are going! Here is your ticket.|You are going! Here are your :count tickets.', $count, ['count' => $count]) }}</h2>
-            <p>{{ __('We also sent them to :email. Show the QR code at the door, on your phone or printed.', ['email' => $order->get('buyer.email')]) }}</p>
+            <h2>{{ Lang::choice('You are going! Here is your ticket.|You are going! Here are your :count tickets.', $count, ['count' => $count]) }}</h2>
+            <p>{{ Lang::get('We also sent them to :email. Show the QR code at the door, on your phone or printed.', ['email' => $order->get('buyer.email')]) }}</p>
         </section>
 
         <div class="actions">
-            <button class="btn primary" type="button" onclick="window.print()">{{ __('Print tickets') }}</button>
+            <button class="btn primary" type="button" onclick="window.print()">{{ Lang::get('Print tickets') }}</button>
             @if ($calendarUrl)
-                <a class="btn" href="{{ $calendarUrl }}">{{ __('Add to calendar') }}</a>
+                <a class="btn" href="{{ $calendarUrl }}">{{ Lang::get('Add to calendar') }}</a>
             @endif
             @if ($order->get('event.url'))
-                <a class="btn" href="{{ $order->get('event.url') }}">{{ __('Event page') }}</a>
+                <a class="btn" href="{{ $order->get('event.url') }}">{{ Lang::get('Event page') }}</a>
             @endif
         </div>
     @elseif ($order->isAwaitingPayment())
         <section class="status wait" role="status">
-            <h2>{{ __('Your payment is on its way') }}</h2>
-            <p>{{ __('Your bank is still sending the payment. We will email your tickets to :email as soon as it arrives. Your tickets are held for you until then.', ['email' => $order->get('buyer.email')]) }}</p>
+            <h2>{{ Lang::get('Your payment is on its way') }}</h2>
+            <p>{{ Lang::get('Your bank is still sending the payment. We will email your tickets to :email as soon as it arrives. Your tickets are held for you until then.', ['email' => $order->get('buyer.email')]) }}</p>
         </section>
     @elseif ($order->isPending() && $refresh)
         <section class="status wait" role="status" aria-live="polite">
-            <h2><span class="spinner" aria-hidden="true"></span>{{ __('Confirming your payment…') }}</h2>
-            <p>{{ __('This usually takes a few seconds. This page updates by itself.') }}</p>
+            <h2><span class="spinner" aria-hidden="true"></span>{{ Lang::get('Confirming your payment…') }}</h2>
+            <p>{{ Lang::get('This usually takes a few seconds. This page updates by itself.') }}</p>
         </section>
     @elseif ($order->status() === Order::REFUNDED)
         <section class="status bad" role="status">
-            <h2>{{ __('This order was refunded') }}</h2>
-            <p>{{ __('The tickets below no longer work.') }}</p>
+            <h2>{{ Lang::get('This order was refunded') }}</h2>
+            <p>{{ Lang::get('The tickets below no longer work.') }}</p>
         </section>
     @else
         <section class="status bad" role="status">
-            <h2>{{ __('This order was not completed') }}</h2>
-            <p>{{ __('No payment was taken and no tickets were issued.') }}
+            <h2>{{ Lang::get('This order was not completed') }}</h2>
+            <p>{{ Lang::get('No payment was taken and no tickets were issued.') }}
                 @if ($order->get('event.url'))
-                    <a href="{{ $order->get('event.url') }}">{{ __('Back to the event') }}</a>
+                    <a href="{{ $order->get('event.url') }}">{{ Lang::get('Back to the event') }}</a>
                 @endif
             </p>
         </section>
@@ -107,15 +108,15 @@ h1{font-size:1.75rem;line-height:1.2;margin:.25rem 0}
             @foreach ($tickets as $i => $ticket)
                 <article class="ticket {{ $ticket['status'] === 'valid' && $order->isPaid() ? '' : 'void' }}">
                     @if ($ticket['qr'])
-                        <div class="qr" role="img" aria-label="{{ __('QR code for ticket :code', ['code' => $ticket['code']]) }}">{!! $ticket['qr'] !!}</div>
+                        <div class="qr" role="img" aria-label="{{ Lang::get('QR code for ticket :code', ['code' => $ticket['code']]) }}">{!! $ticket['qr'] !!}</div>
                     @else
                         <div class="qr" aria-hidden="true"></div>
                     @endif
                     <div class="info">
                         <span class="type">{{ $ticket['type_name'] }}</span>
                         <span class="who">{{ $ticket['name'] }}</span>
-                        <div class="code"><small>{{ __('Ticket code') }}</small>{{ substr($ticket['code'], 0, 4) }}&#8239;{{ substr($ticket['code'], 4) }}</div>
-                        @if ($count > 1)<span class="of">{{ __('Ticket :n of :count', ['n' => $i + 1, 'count' => $count]) }}</span>@endif
+                        <div class="code"><small>{{ Lang::get('Ticket code') }}</small>{{ substr($ticket['code'], 0, 4) }}&#8239;{{ substr($ticket['code'], 4) }}</div>
+                        @if ($count > 1)<span class="of">{{ Lang::get('Ticket :n of :count', ['n' => $i + 1, 'count' => $count]) }}</span>@endif
                     </div>
                 </article>
             @endforeach
@@ -127,8 +128,8 @@ h1{font-size:1.75rem;line-height:1.2;margin:.25rem 0}
     @endif
 
     <p class="meta">
-        <span>{{ __('Order') }} <b>#{{ $order->number() }}</b></span>
-        <span>{{ __('Total') }} <b>{{ $order->formattedTotal() }}</b></span>
+        <span>{{ Lang::get('Order') }} <b>#{{ $order->number() }}</b></span>
+        <span>{{ Lang::get('Total') }} <b>{{ $order->formattedTotal() }}</b></span>
         <span>{{ $order->get('buyer.name') }}</span>
     </p>
 </main>

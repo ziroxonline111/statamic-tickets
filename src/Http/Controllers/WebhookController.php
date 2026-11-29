@@ -63,7 +63,7 @@ class WebhookController extends Controller
         }
 
         if ($type === 'charge.refunded' && ($intent = $object['payment_intent'] ?? null)) {
-            $order = $orders->all()->first(fn (Order $o) => $o->paymentIntent() === $intent);
+            $order = $orders->findByPaymentIntent((string) $intent);
 
             if ($order) {
                 $office->markRefunded($order, (int) ($object['amount_refunded'] ?? 0), null, 'Stripe');

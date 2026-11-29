@@ -44,7 +44,7 @@ final class Calendar
         }
 
         $lines[] = 'SUMMARY:'.self::escape($order->eventTitle());
-        $lines[] = 'DESCRIPTION:'.self::escape(__('Order :number, :count tickets. Your tickets: :url', [
+        $lines[] = 'DESCRIPTION:'.self::escape(Lang::get('Order :number, :count tickets. Your tickets: :url', [
             'number' => $order->number(),
             'count' => $order->ticketCount(),
             'url' => Urls::order($order),

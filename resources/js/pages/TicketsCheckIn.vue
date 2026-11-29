@@ -77,8 +77,9 @@ async function startCamera() {
             (scan) => {
                 const value = (scan.data || '').trim();
                 const now = Date.now();
-                // The same code stays in view for a while: read it once.
-                if (!value || (value === lastScan.code && now - lastScan.at < 4000)) return;
+                // The same code stays in view for a while: read it once. While a check-in
+                // is being sent, the code is left for the next frame instead of dropped.
+                if (!value || sending.value || (value === lastScan.code && now - lastScan.at < 4000)) return;
                 lastScan = { code: value, at: now };
                 submit(value);
             },

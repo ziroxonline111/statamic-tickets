@@ -2,6 +2,7 @@
 
 namespace KareliaLabs\Tickets\Http\Controllers;
 
+use KareliaLabs\Tickets\Lang;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Cache;
@@ -9,6 +10,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use KareliaLabs\Tickets\Calendar;
 use KareliaLabs\Tickets\Event;
+use KareliaLabs\Tickets\Language;
 use KareliaLabs\Tickets\Order;
 use KareliaLabs\Tickets\OrderRepository;
 use KareliaLabs\Tickets\Qr;
@@ -16,7 +18,6 @@ use KareliaLabs\Tickets\Settings;
 use KareliaLabs\Tickets\Stripe;
 use KareliaLabs\Tickets\TicketOffice;
 use KareliaLabs\Tickets\Urls;
-use Statamic\Facades\Site;
 
 /**
  * The buyer's side: the ticket form posts here, Stripe sends them back here,
@@ -33,12 +34,16 @@ class CheckoutController extends Controller
         $event = Event::find((string) $request->input('event'));
 
         if (! $event) {
-            return $back(['tickets' => __('This event was not found.')]);
+            return $back(['tickets' => Lang::get('This event was not found.')]);
         }
+
+        // Answer in the language of the page the buyer came from, and keep it on the order.
+        $site = $event->entry->locale();
+        Language::use($site);
 
         // Honeypot: people do not fill in fields they cannot see.
         if (filled($request->input('kt_website'))) {
-            return $back(['tickets' => __('Something went wrong. Please try again.')]);
+            return $back(['tickets' => Lang::get('Something went wrong. Please try again.')]);
         }
 
         $validator = Validator::make($request->all(), [
@@ -47,8 +52,8 @@ class CheckoutController extends Controller
             'quantity' => ['required', 'array'],
             'quantity.*' => ['nullable', 'integer', 'min:0', 'max:100'],
         ], [], [
-            'name' => __('name'),
-            'email' => __('email'),
+            'name' => Lang::get('name'),
+            'email' => Lang::get('email'),
         ]);
 
         if ($validator->fails()) {
@@ -58,14 +63,15 @@ class CheckoutController extends Controller
         $quantities = (array) $request->input('quantity', []);
 
         if ($this->needsPayment($event, $quantities) && ! $stripe->configured()) {
-            return $back(['tickets' => __('Online payments are not set up yet. Please contact the organiser.')]);
+            return $back(['tickets' => Lang::get('Online payments are not set up yet. Please contact the organiser.')]);
         }
 
         try {
+            // mb_scrub: a broken character in a name must never stop an order from being saved.
             $order = $office->reserve($event, $quantities, [
-                'name' => trim((string) $request->input('name')),
-                'email' => strtolower(trim((string) $request->input('email'))),
-            ], Site::current()?->handle());
+                'name' => mb_scrub(trim((string) $request->input('name')), 'UTF-8'),
+                'email' => mb_scrub(strtolower(trim((string) $request->input('email'))), 'UTF-8'),
+            ], $site, $request->hasSession() ? hash('sha256', $request->session()->getId()) : null);
         } catch (ValidationException $e) {
             return $back($e->errors());
         }
@@ -83,7 +89,7 @@ class CheckoutController extends Controller
             report($e);
             $office->release($order, Order::CANCELLED);
 
-            return $back(['tickets' => __('The payment page could not be opened. Please try again in a moment.')]);
+            return $back(['tickets' => Lang::get('The payment page could not be opened. Please try again in a moment.')]);
         }
 
         $office->attachCheckout($order, $session['id'], $expiresAt);
@@ -123,7 +129,7 @@ class CheckoutController extends Controller
 
             if (! $order->isPaid() && ! $order->isAwaitingPayment()) {
                 return redirect($order->get('event.url') ?: url('/'))
-                    ->with('karelia_tickets_message', __('Your order was cancelled and nothing was charged.'));
+                    ->with('karelia_tickets_message', Lang::get('Your order was cancelled and nothing was charged.'));
             }
         }
 
@@ -175,6 +181,8 @@ class CheckoutController extends Controller
         $order = app(OrderRepository::class)->find($id);
 
         abort_unless($order && hash_equals($order->token(), $token), 404);
+
+        Language::use($order->get('site'));
 
         return $order;
     }

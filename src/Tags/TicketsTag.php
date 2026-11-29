@@ -2,6 +2,7 @@
 
 namespace KareliaLabs\Tickets\Tags;
 
+use KareliaLabs\Tickets\Lang;
 use KareliaLabs\Tickets\Event;
 use KareliaLabs\Tickets\Money;
 use KareliaLabs\Tickets\Settings;
@@ -48,7 +49,8 @@ class TicketsTag extends Tags
             'id' => $this->params->get('id'),
         ]));
 
-        $html .= '<input type="hidden" name="event" value="'.e($event->id()).'">';
+        // The page's own entry: a translated page sells under its own title and link.
+        $html .= '<input type="hidden" name="event" value="'.e($event->entryId()).'">';
         $html .= '<div style="position:absolute;left:-10000px" aria-hidden="true"><input type="text" name="kt_website" tabindex="-1" autocomplete="off"></div>';
 
         return $html.$this->parse($data).'</form>';
@@ -95,7 +97,7 @@ class TicketsTag extends Tags
                 'name' => $type['name'],
                 'description' => $type['description'],
                 'price' => Money::toMajor($type['price'], $currency),
-                'price_formatted' => $type['price'] > 0 ? Money::format($type['price'], $currency) : __('Free'),
+                'price_formatted' => $type['price'] > 0 ? Money::format($type['price'], $currency) : Lang::get('Free'),
                 'free' => $type['price'] === 0,
                 'left' => $left,
                 'few_left' => $left !== null && $left > 0 && $left <= 10,
@@ -111,7 +113,7 @@ class TicketsTag extends Tags
         }
 
         return [
-            'event' => $event->id(),
+            'event' => $event->entryId(),
             'title' => $event->title(),
             'date' => $event->dateLabel(),
             'types' => $types,

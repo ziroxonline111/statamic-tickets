@@ -2,6 +2,7 @@
 
 namespace KareliaLabs\Tickets;
 
+use KareliaLabs\Tickets\Commands\BuildIndex;
 use KareliaLabs\Tickets\Listeners\AddTicketsTab;
 use KareliaLabs\Tickets\Tags\TicketsTag;
 use KareliaLabs\Tickets\Widgets\TicketsWidget;
@@ -25,6 +26,10 @@ class ServiceProvider extends AddonServiceProvider
     protected $routes = [
         'cp' => __DIR__.'/../routes/cp.php',
         'actions' => __DIR__.'/../routes/actions.php',
+    ];
+
+    protected $commands = [
+        BuildIndex::class,
     ];
 
     protected $tags = [
@@ -60,7 +65,10 @@ class ServiceProvider extends AddonServiceProvider
             __DIR__.'/../resources/views' => resource_path('views/vendor/statamic-tickets'),
         ], 'statamic-tickets-views');
 
-        $this->registerSettingsBlueprint(fn () => Settings::blueprint());
+        // Statamic 6.30 and later build the settings blueprint when the page opens,
+        // in the user's language. Earlier versions of Statamic 6 need it right away.
+        $lazy = str_contains((string) (new \ReflectionMethod(AddonServiceProvider::class, 'registerSettingsBlueprint'))->getParameters()[0]->getType(), 'Closure');
+        $this->registerSettingsBlueprint($lazy ? fn () => Settings::blueprint() : Settings::blueprint());
 
         Permission::extend(function () {
             Permission::group('tickets', __('Tickets'), function () {

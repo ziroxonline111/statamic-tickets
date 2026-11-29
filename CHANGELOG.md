@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.0 (2026-11-29)
+
+New:
+
+- **The buyer's language.** The ticket form, the ticket page, the email and the calendar file come in the language of the event page. Swedish, German, French, Dutch, Spanish, Danish, Norwegian (Bokmål) and Finnish are included, and a site's own `lang/<locale>.json` can change any line. A language with a region, such as Swiss German, gets its language, and Norwegian set up as `no` or `nn` gets Bokmål. These texts are Karelia Tickets' own: they no longer pick up Statamic's Control Panel translations, and they never change the Control Panel's. Check-in answers, and the messages when a refund or cancellation is not allowed, follow the language chosen for the Control Panel. The order keeps the site the event page was on; before, it always got the default site, so pages and emails were in the default site's language.
+- **Fast at any size.** An index next to the orders finds a ticket code, a payment or an event's orders without reading every order. Measured with 20,000 orders: a check-in took 3.7 s and now takes 7 ms, and confirming a payment took 7.6 s and now takes 35 ms. After updating, the index builds itself a piece at a time after responses, and answers stay right while it does; `php please tickets:index` builds it in one go on big sites.
+- **Starting again.** A buyer who goes back from Stripe in the same browser (the back button, another quantity) replaces their own unpaid hold, instead of finding the tickets taken by themselves. The earlier Stripe Checkout is closed first, so it cannot be paid as well; if it was paid just before, it is kept. The old hold is only replaced when the new choice fits. The same email in another browser, holds of other buyers, bank payments on their way and paid orders are never touched. To know the browser, an order keeps a hash of the browser session while it waits for payment, and drops it once it is paid, cancelled or expired.
+- **Check-in with the camera.** A code scanned while the previous check-in is still being sent is read on the next frame.
+- **Ticket form contrast.** All text uses the site's own text colour, and colour is only used for borders and tints. Checked with axe (WCAG 2.1 AA) on the test site in light and dark mode, also with an error showing. Before, "Only 3 left" and the error text had fixed colours that failed that check. `--kt-flag` and `--kt-error` set those colours if you want them.
+
+Fixes:
+
+- Works on Statamic 6.20 to 6.29, as the requirements say. The settings page needed Statamic 6.30, so on earlier versions of Statamic 6 the site stopped with an error once the addon was installed.
+- On a multi-site, every translation of an event now sells from the same tickets. Before, each language counted its own sales, so an event could be sold out once per site. The Control Panel lists a translated event once with all its orders, and a ticket bought on a translated page checks in at the event. Orders from 1.0.0 are counted too.
+- On a site in another language than English, the ticket form could show Statamic's Control Panel words: on a Swedish site, a free ticket was priced "Fri" (as in a free field) instead of "Gratis".
+- A name with broken characters (invalid UTF-8) no longer loses the order. Before, the order file was saved empty: the buyer got an error page, and a paid order got no tickets.
+- The support address is support@karelialabs.com.
+
+Nothing to do when upgrading. On a big site, `php please tickets:index` builds the new index in one go. If your site's language is one of the eight above, buyers now see the ticket form, page and email in that language instead of English; a line in your `lang/<locale>.json` keeps any text the way you want it. If you published the views (`statamic-tickets-views`), they keep the old English texts and colours: publish them again, or copy the changes into yours.
+
 ## 1.0.0 (2026-10-20)
 
 First release.

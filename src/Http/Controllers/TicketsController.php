@@ -45,9 +45,9 @@ class TicketsController extends CpController
     {
         $this->authorize('view tickets');
 
-        $event = Event::find($event) ?? abort(404);
+        $event = (Event::find($event) ?? abort(404))->original();
         $user = User::current();
-        $list = $orders->forEvent($event->id());
+        $list = $orders->forEvent($event->ids());
 
         return Inertia::render('statamic-tickets::TicketsEvent', [
             'event' => $report->summary($event),
@@ -82,8 +82,8 @@ class TicketsController extends CpController
     {
         $this->authorize('view tickets');
 
-        $event = Event::find($event) ?? abort(404);
-        $rows = $orders->forEvent($event->id())->filter(fn (Order $o) => $o->isPaid());
+        $event = (Event::find($event) ?? abort(404))->original();
+        $rows = $orders->forEvent($event->ids())->filter(fn (Order $o) => $o->isPaid());
         $filename = str($event->title())->slug()->limit(60, '')->append('-attendees.csv')->toString();
 
         return response()->streamDownload(function () use ($rows) {
