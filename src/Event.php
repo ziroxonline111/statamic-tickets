@@ -6,12 +6,15 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Statamic\Contracts\Entries\Entry;
 use Statamic\Facades\Entry as Entries;
+use Statamic\Statamic;
 
 /**
  * An entry that sells tickets, with its ticket types and how many are left.
  */
 final class Event
 {
+    private ?string $dateField = null;
+
     public function __construct(public Entry $entry) {}
 
     public static function find(?string $id): ?self
@@ -64,9 +67,15 @@ final class Event
         return (bool) $this->entry->value('tickets_enabled') && $this->entry->published() && $this->types() !== [];
     }
 
+    /** The event's date as the entry stores it. The settings are a file, so the field's name is read once. */
+    private function storedDate(): mixed
+    {
+        return $this->entry->value($this->dateField ??= Settings::dateField());
+    }
+
     public function date(): ?Carbon
     {
-        $value = $this->entry->value(Settings::dateField());
+        $value = $this->storedDate();
 
         if ($value instanceof Carbon) {
             return $value;
@@ -91,6 +100,71 @@ final class Event
         }
 
         return $this->entry->hasDate() ? $this->entry->date() : null;
+    }
+
+    /** The end of a date range, or the event's only date. A range that ends where it starts says no more than its start. */
+    private function lastDate(): ?Carbon
+    {
+        $start = $this->date();
+        $value = $this->storedDate();
+        $end = is_array($value) && ! empty($value['end']) ? rescue(fn () => Carbon::parse($value['end']), null, false) : null;
+
+        return $start && $end?->gt($start) ? $end : $start;
+    }
+
+    /**
+     * When the event is over, or null when it has no date.
+     *
+     * A range is over at its end, and a day without a time counts in full. A
+     * start time alone does not say when the event ends: the rest of that day
+     * counts, and at least six hours, so a club night is not cut off at midnight.
+     */
+    public function endsAt(): ?Carbon
+    {
+        $last = $this->lastDate();
+
+        if (! $last) {
+            return null;
+        }
+
+        $isRange = $last->gt($this->date());
+        $value = $this->storedDate();
+        $date = $last->copy()->setTimezone(config('app.timezone'));
+        $zone = Statamic::displayTimezone();
+
+        if ($this->isDay(is_array($value) ? $value[$isRange ? 'end' : 'start'] ?? null : $value)) {
+            // "2026-12-01" is that day where the site is. The Control Panel saves midnight
+            // where the editor is, e.g. "2026-11-30 23:00" on a server in UTC.
+            return ($date->isStartOfDay() ? $date->shiftTimezone($zone) : $date->setTimezone($zone))->addDay();
+        }
+
+        $date->setTimezone($zone);
+
+        return $isRange && ! $date->isStartOfDay()
+            ? $date
+            : $date->copy()->addHours(6)->max($date->endOfDay());
+    }
+
+    /** Is the stored date a day without a time? With nothing stored, the event has the entry's date. */
+    private function isDay(mixed $stored): bool
+    {
+        $field = $this->entry->blueprint()->field($stored ? $this->dateField : 'date');
+
+        return ($field?->type() === 'date' && ! $field->get('time_enabled'))
+            || (is_string($stored) && strlen($stored) === 10);
+    }
+
+    /** Is the event over? One without a date never is. */
+    public function isOver(): bool
+    {
+        $last = $this->lastDate();
+
+        if (! $last || $last->isFuture()) {
+            return false;
+        }
+
+        // Long gone. endsAt() looks up the date field, which is too slow for a list of hundreds of events.
+        return $last->copy()->addDays(3)->isPast() || ! $this->endsAt()->isFuture();
     }
 
     public function dateLabel(): ?string
@@ -192,15 +266,29 @@ final class Event
         return max(0, $type['quantity'] - ($this->taken($except)[$typeId] ?? 0));
     }
 
+    /** A type's own "Sales end" decides. Without one it is sold until the event is over. */
     public function onSale(array $type): bool
     {
-        return ! $type['sales_end'] || $type['sales_end']->isFuture();
+        return $type['sales_end'] ? $type['sales_end']->isFuture() : ! $this->isOver();
     }
 
-    public function soldOut(): bool
+    /** Can any ticket be bought right now? */
+    public function anyOnSale(): bool
     {
         foreach ($this->types() as $id => $type) {
             if ($this->onSale($type) && $this->left($id) !== 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Is nothing left? Tickets left when the event is over are not sold out: their sales have ended. */
+    public function soldOut(): bool
+    {
+        foreach ($this->types() as $id => $type) {
+            if ((! $type['sales_end'] || $type['sales_end']->isFuture()) && $this->left($id) !== 0) {
                 return false;
             }
         }

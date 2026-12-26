@@ -70,7 +70,7 @@ class TicketsTag extends Tags
 
     public function onSale()
     {
-        return ($event = $this->event()) ? $event->selling() && ! $event->soldOut() : false;
+        return ($event = $this->event()) ? $event->selling() && $event->anyOnSale() : false;
     }
 
     private function event(): ?Event
@@ -119,7 +119,7 @@ class TicketsTag extends Tags
             'types' => $types,
             'selling' => $event->selling(),
             'sold_out' => $event->soldOut(),
-            'on_sale' => $event->selling() && ! $event->soldOut(),
+            'on_sale' => $event->selling() && $event->anyOnSale(),
             'any_paid' => collect($types)->contains(fn ($t) => ! $t['free']),
             'currency' => $currency,
             'action' => Urls::checkout(),

@@ -175,7 +175,7 @@ final class Settings
                     ['handle' => 'name', 'field' => ['type' => 'text', 'display' => __('Name'), 'instructions' => __('e.g. Early bird, Standard, Student'), 'validate' => 'required', 'width' => 50]],
                     ['handle' => 'price', 'field' => ['type' => 'float', 'display' => __('Price'), 'instructions' => __('0 for free tickets.'), 'width' => 25, 'validate' => 'nullable|numeric|min:0']],
                     ['handle' => 'quantity', 'field' => ['type' => 'integer', 'display' => __('Tickets available'), 'instructions' => __('Leave empty for no limit.'), 'width' => 25, 'validate' => 'nullable|integer|min:0']],
-                    ['handle' => 'sales_end', 'field' => ['type' => 'date', 'display' => __('Sales end'), 'time_enabled' => true, 'width' => 50]],
+                    ['handle' => 'sales_end', 'field' => ['type' => 'date', 'display' => __('Sales end'), 'instructions' => __('Leave empty to sell until the event is over.'), 'time_enabled' => true, 'width' => 50]],
                     ['handle' => 'max_per_order', 'field' => ['type' => 'integer', 'display' => __('Most per order'), 'default' => 10, 'width' => 50, 'validate' => 'nullable|integer|min:1']],
                     ['handle' => 'description', 'field' => ['type' => 'text', 'display' => __('Description'), 'instructions' => __('Shown under the name, e.g. "Includes a drink".')]],
                 ],

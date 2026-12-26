@@ -61,7 +61,8 @@ abstract class TestCase extends AddonTestCase
             ->slug($id)
             ->data(array_merge([
                 'title' => 'Summer Gig',
-                'start_date' => '2026-12-01 19:30',
+                // Far ahead: tickets are not sold once the event is over.
+                'start_date' => '2037-12-01 19:30',
                 'tickets_enabled' => true,
                 'ticket_types' => [
                     ['id' => 'std', 'name' => 'Standard', 'price' => 25, 'quantity' => 3, 'max_per_order' => 5],

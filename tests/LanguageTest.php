@@ -250,7 +250,7 @@ class LanguageTest extends TestCase
 
         $order = $this->lastOrder();
         $this->assertSame('sv', $order->get('site'));
-        $this->assertSame('tisdag 1 december 2026, 19:30', $order->get('event.date_label'));
+        $this->assertSame('tisdag 1 december 2037, 19:30', $order->get('event.date_label'));
 
         app()->setLocale('en');
         $this->get(Urls::order($order))->assertOk()

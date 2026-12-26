@@ -46,6 +46,8 @@
     <p class="kt-closed">{{ Lang::get('Tickets are not on sale.') }}</p>
 @elseif ($sold_out)
     <p class="kt-closed">{{ Lang::get('Sold out') }}</p>
+@elseif (! $on_sale)
+    <p class="kt-closed">{{ Lang::get('Sales have ended') }}</p>
 @else
     <form method="POST" action="{{ $action }}" novalidate>
         @csrf

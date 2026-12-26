@@ -191,7 +191,7 @@ class CheckoutTest extends TestCase
         $this->get('/!/statamic-tickets/orders/'.$order->id().'/wrong-token')->assertNotFound();
         $this->get('/!/statamic-tickets/orders/ord_nope/'.$order->token())->assertNotFound();
         $this->get(Urls::calendar($order))->assertOk()->assertHeader('Content-Type', 'text/calendar; charset=utf-8')
-            ->assertSee('DTSTART:20261201T193000Z', false)
+            ->assertSee('DTSTART:20371201T193000Z', false)
             ->assertSee('SUMMARY:Summer Gig', false);
     }
 

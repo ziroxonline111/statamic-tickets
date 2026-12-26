@@ -68,13 +68,13 @@ class DataTest extends TestCase
     public function all_day_events_get_a_date_without_a_time()
     {
         Mail::fake();
-        $this->makeEvent(['start_date' => '2026-12-24']);
+        $this->makeEvent(['start_date' => '2037-12-24']);
         $this->buy(['guest' => 1]);
 
         $ics = Calendar::ics($this->lastOrder());
 
-        $this->assertStringContainsString('DTSTART;VALUE=DATE:20261224', $ics);
-        $this->assertStringContainsString('DTEND;VALUE=DATE:20261225', $ics);
+        $this->assertStringContainsString('DTSTART;VALUE=DATE:20371224', $ics);
+        $this->assertStringContainsString('DTEND;VALUE=DATE:20371225', $ics);
     }
 
     #[Test]

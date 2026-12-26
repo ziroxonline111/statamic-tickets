@@ -30,7 +30,7 @@ class Report
                     return [1, 0];
                 }
 
-                return $date->copy()->endOfDay()->isPast() ? [2, -$date->getTimestamp()] : [0, $date->getTimestamp()];
+                return $e->isOver() ? [2, -$date->getTimestamp()] : [0, $date->getTimestamp()];
             })
             ->values();
     }
@@ -52,7 +52,7 @@ class Report
             'title' => $event->title(),
             'date' => $date?->toIso8601String(),
             'date_label' => $event->dateLabel(),
-            'past' => $date ? $date->copy()->endOfDay()->isPast() : false,
+            'past' => $event->isOver(),
             'selling' => $event->selling(),
             'sold_out' => $types !== [] && $event->soldOut(),
             'sold' => $sold,

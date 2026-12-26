@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.1 (2026-12-26)
+
+Fixes:
+
+- **Sales stop when the event is over.** A ticket type with an empty "Sales end" was sold for as long as the event was published, also after the event. Now its sales stop by themselves: at the end of the day for an event with only a date, at the end of a date range, and for an event with a start time at the end of that day, or six hours after the start if that is later, so a club night is not cut off at midnight. Purchases are refused, `{{ tickets:on_sale }}` is false and the ticket form says "Sales have ended". A filled-in "Sales end" works as before, and an event without a date keeps selling.
+- An event over several days is past in the Control Panel when it is over. Before, it was called past after its first day, and was missing from the check-in page and the dashboard widget on the other days.
+
+When upgrading: ticket types you sell after the event, such as a recording, need a later "Sales end". The date that counts is the one on your tickets. In a dated collection where the events have no date field of their own, that is the entry date. If you published the views (`statamic-tickets-views`), copy the two new lines with "Sales have ended" in `form.blade.php` into yours. Without them your form stays on the page after the event, with nothing to choose.
+
 ## 1.1.0 (2026-11-29)
 
 New:

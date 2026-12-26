@@ -56,11 +56,20 @@ Open an event, switch on **Sell tickets** and add ticket types:
 | Name | e.g. Early bird, Standard, Student |
 | Price | `0` for free tickets |
 | Tickets available | Leave empty for no limit |
-| Sales end | Optional date and time |
+| Sales end | Optional date and time. Leave empty to sell until the event is over |
 | Most per order | Default 10 |
 | Description | Shown under the name |
 
-The event's date comes from its `start_date` field (or the field you choose), or the entry date.
+The event's date comes from its `start_date` field (or the field you choose), or the entry date. It also decides when sales stop for ticket types without a **Sales end**:
+
+| The event's date | Sold until |
+|---|---|
+| A date | The end of that day |
+| A date and a start time | The end of that day, and at least six hours after the start, so a club night is not cut off at midnight |
+| A date range | The end of the range, or the end of its last day when it has no times |
+| No date | You switch sales off |
+
+A filled-in **Sales end** always decides by itself. Set it to stop earlier, or to go on after the event, e.g. with a recording. Days follow your site's timezone: `display_timezone` in `config/statamic/system.php`, or else `timezone` in `config/app.php`.
 
 ### 4. The ticket form
 
@@ -87,7 +96,7 @@ For your own markup, use the tag as a pair. The form, the CSRF token and the eve
     {{ types }}
         <label>
             {{ name }} – {{ price_formatted }}
-            {{ if sold_out }}Sold out{{ elseif few_left }}Only {{ left }} left{{ /if }}
+            {{ if sold_out }}Sold out{{ elseif sales_ended }}Sales have ended{{ elseif few_left }}Only {{ left }} left{{ /if }}
             {{ if on_sale }}
                 <select name="{{ input_name }}">
                     {{ options }}<option value="{{ value }}">{{ value }}</option>{{ /options }}
@@ -104,7 +113,7 @@ For your own markup, use the tag as a pair. The form, the CSRF token and the eve
 
 Variables inside the pair: `title`, `date`, `types`, `selling`, `sold_out`, `on_sale`, `any_paid`, `currency`, `errors`, `has_errors`, `message`, `old_name`, `old_email`. Each type has `id`, `name`, `description`, `price`, `price_formatted`, `free`, `left`, `few_left`, `sold_out`, `on_sale`, `sales_ended`, `sales_end`, `max`, `options`, `input_name`.
 
-Other tags: `{{ tickets:sold_out }}`, `{{ tickets:on_sale }}` and `{{ tickets:types }}...{{ /tickets:types }}`. All of them use the current entry, or `event="entry-id"`.
+Other tags: `{{ tickets:sold_out }}`, `{{ tickets:on_sale }}` and `{{ tickets:types }}...{{ /tickets:types }}`. All of them use the current entry, or `event="entry-id"`. `on_sale` is true as long as any ticket can be bought, so it is false once the event is over.
 
 To change the ready-made form, the ticket page or the email, publish the views:
 
@@ -173,7 +182,7 @@ php artisan vendor:publish --tag=statamic-tickets-config
 | `stripe.webhook_secret` | `KARELIA_TICKETS_STRIPE_WEBHOOK_SECRET` | Signing secret of the webhook endpoint |
 | `stripe.version` | `2026-09-30.endive` | Stripe API version |
 | `collections` | `['events']` | Collections that sell tickets |
-| `date_field` | `start_date` | Field with the event's start |
+| `date_field` | `start_date` | Field with the event's date: a date, with or without a time, or a range |
 | `currency` | `KARELIA_TICKETS_CURRENCY`, `USD` | Must be a currency Stripe supports for your account |
 | `reservation_minutes` | `30` | How long tickets are held during checkout (30 to 1440) |
 | `path` | `storage/statamic/karelia-tickets` | Where orders are stored |
