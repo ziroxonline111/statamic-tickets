@@ -16,6 +16,7 @@ use Statamic\Facades\Addon;
 use Statamic\Facades\Collection;
 use Statamic\Facades\User;
 use Statamic\Http\Controllers\CP\CpController;
+use Statamic\Statamic;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TicketsController extends CpController
@@ -162,7 +163,7 @@ class TicketsController extends CpController
 
     private function time(?string $iso): ?string
     {
-        return $iso ? Carbon::parse($iso)->setTimezone(config('app.timezone'))->format('Y-m-d H:i') : null;
+        return $iso ? Carbon::parse($iso)->setTimezone(Statamic::displayTimezone())->format('Y-m-d H:i') : null;
     }
 
     /** Stops spreadsheet apps from running cell contents as formulas. */

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.2 (2026-12-26)
+
+Fixes:
+
+- **Tickets show dates in your site's timezone.** The ticket page, the email, `{{ date }}` in the ticket form and the Control Panel showed the event's date in the server's timezone instead. With a server in UTC and `display_timezone` set to Stockholm, an event at 19:30 said 18:30, and 1 December in a date field without a time said "30 November, 23:00". Now they show the site's time, and a day has no time, also in the calendar file. The times of orders and check-ins in the Control Panel and the attendee list follow too.
+- An event in a dated collection without a date field of its own showed the entry date in UTC, also on a server in another timezone.
+- Tickets already sold show the right date too, on their page and when you send them again. An event that has moved since keeps the date its tickets were bought for.
+- A date field with its own format, such as `d/m/Y`, is read in that format. Before, 5 December (`05/12/2026`) was read as 12 May, and sales stopped after that day. Tickets already sold keep that date.
+
+When upgrading: a site without a timezone counts in UTC, on its pages as well as on the tickets. If yours show the day before, or a time that is hours off, set `display_timezone` in `config/statamic/system.php` and turn on `localize_dates_in_modifiers` below it. That also corrects the tickets already sold. If you picked another day or time to get your pages right, change it back at the same time.
+
+A date in a field that is not a date field, such as a text field or one your blueprint does not have, is now read in your site's timezone too. The ticket says the same as before, but the calendar file and the time sales stop can move by the hours between your site and the server.
+
 ## 1.1.1 (2026-12-26)
 
 Fixes:

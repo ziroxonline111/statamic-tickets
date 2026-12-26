@@ -69,7 +69,9 @@ The event's date comes from its `start_date` field (or the field you choose), or
 | A date range | The end of the range, or the end of its last day when it has no times |
 | No date | You switch sales off |
 
-A filled-in **Sales end** always decides by itself. Set it to stop earlier, or to go on after the event, e.g. with a recording. Days follow your site's timezone: `display_timezone` in `config/statamic/system.php`, or else `timezone` in `config/app.php`.
+A filled-in **Sales end** always decides by itself. Set it to stop earlier, or to go on after the event, e.g. with a recording.
+
+Tickets show the event's date in your site's timezone, and the days above follow it too: `display_timezone` in `config/statamic/system.php`, or else `timezone` in `config/app.php`. A new Statamic site counts in UTC. An event at 19:30 in Stockholm then says 18:30, and a day picked there says the day before, on your pages as well as on the tickets. Set `display_timezone`, and turn on `localize_dates_in_modifiers` below it so that `{{ start_date format="j F Y" }}` on your pages follows. Tickets already sold then get the right date too, on their page and when you send them again. If you move an event, its sold tickets keep the date they were bought for.
 
 ### 4. The ticket form
 

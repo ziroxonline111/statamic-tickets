@@ -395,14 +395,14 @@ class TicketOffice
 
         try {
             // In the buyer's language, also when Stripe's webhook sends it.
-            $mail = Mail::to($order->get('buyer.email'), $order->get('buyer.name'))
-                ->locale(Language::of($order->get('site')) ?? app()->getLocale());
+            $locale = Language::of($order->get('site')) ?? app()->getLocale();
+            $mail = Mail::to($order->get('buyer.email'), $order->get('buyer.name'))->locale($locale);
 
             if ($copy = Settings::orderCopyTo()) {
                 $mail->bcc($copy);
             }
 
-            $mail->send(new TicketsMail($order));
+            $mail->send(new TicketsMail(Event::withLocalDate($order, $locale)));
 
             $order->set('mail', ['sent_at' => now()->toIso8601String(), 'error' => null]);
             $sent = true;

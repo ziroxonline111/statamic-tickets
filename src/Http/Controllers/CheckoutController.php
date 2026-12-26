@@ -151,7 +151,7 @@ class CheckoutController extends Controller
 
         return response()
             ->view('statamic-tickets::order', [
-                'order' => $order,
+                'order' => Event::withLocalDate($order),
                 'tickets' => $tickets,
                 'event' => Event::find($order->eventId()),
                 'calendarUrl' => $order->isPaid() && $order->get('event.date') ? Urls::calendar($order) : null,
@@ -165,7 +165,7 @@ class CheckoutController extends Controller
     public function calendar(string $order, string $token)
     {
         $order = $this->orderOrFail($order, $token);
-        $ics = $order->isPaid() ? Calendar::ics($order) : null;
+        $ics = $order->isPaid() ? Calendar::ics(Event::withLocalDate($order)) : null;
 
         abort_unless($ics, 404);
 

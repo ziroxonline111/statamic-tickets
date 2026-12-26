@@ -5,8 +5,9 @@ namespace KareliaLabs\Tickets;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Statamic\Contracts\Entries\Entry;
+use Statamic\Facades\Blink;
 use Statamic\Facades\Entry as Entries;
-use Statamic\Statamic;
+use Statamic\Fields\Field;
 
 /**
  * An entry that sells tickets, with its ticket types and how many are left.
@@ -67,49 +68,50 @@ final class Event
         return (bool) $this->entry->value('tickets_enabled') && $this->entry->published() && $this->types() !== [];
     }
 
-    /** The event's date as the entry stores it. The settings are a file, so the field's name is read once. */
-    private function storedDate(): mixed
-    {
-        return $this->entry->value($this->dateField ??= Settings::dateField());
-    }
-
+    /** The event's date in the site's timezone. A day without a time is midnight there. */
     public function date(): ?Carbon
     {
-        $value = $this->storedDate();
-
-        if ($value instanceof Carbon) {
-            return $value;
-        }
-
-        if ($value instanceof \DateTimeInterface) {
-            return Carbon::instance($value);
-        }
-
-        if (is_string($value) && $value !== '') {
-            try {
-                return Carbon::parse($value);
-            } catch (\Throwable) {
-            }
-        }
-
-        if (is_array($value) && isset($value['start'])) {
-            try {
-                return Carbon::parse($value['start']);
-            } catch (\Throwable) {
-            }
-        }
-
-        return $this->entry->hasDate() ? $this->entry->date() : null;
+        return $this->starts()?->local->copy();
     }
 
-    /** The end of a date range, or the event's only date. A range that ends where it starts says no more than its start. */
-    private function lastDate(): ?Carbon
+    private function starts(): ?EventDate
     {
-        $start = $this->date();
-        $value = $this->storedDate();
-        $end = is_array($value) && ! empty($value['end']) ? rescue(fn () => Carbon::parse($value['end']), null, false) : null;
+        // The settings are a file, so the field's name is read once.
+        $handle = $this->dateField ??= Settings::dateField();
+        $value = $this->entry->value($handle);
+        $value = is_array($value) ? $value['start'] ?? null : $value;
 
-        return $start && $end?->gt($start) ? $end : $start;
+        if ($value && $date = EventDate::read($value, $this->field($handle))) {
+            return $date;
+        }
+
+        // Statamic keeps an entry's own date in UTC, also when the server is somewhere else.
+        return $this->entry->hasDate()
+            ? EventDate::read($this->entry->date()?->copy()->setTimezone(config('app.timezone')), $this->field('date'))
+            : null;
+    }
+
+    /** The end of a date range. One that ends where it starts says no more than its start. */
+    private function ends(EventDate $starts): ?EventDate
+    {
+        $value = $this->entry->value($this->dateField);
+        $ends = is_array($value) && ! empty($value['end']) ? EventDate::read($value['end'], $this->field($this->dateField)) : null;
+
+        return $ends?->start->gt($starts->start) ? $ends : null;
+    }
+
+    /** A field of the event's blueprint. A list can have hundreds of events, so each blueprint is asked once. */
+    private function field(string $handle): ?Field
+    {
+        $entry = $this->entry->root();
+        $collection = $entry->collection();
+        // With several to choose from, an entry whose data does not name its blueprint counts by itself.
+        $blueprint = $entry->get('blueprint') ?: ($collection->entryBlueprints()->count() > 1 ? $entry->id() : 'only');
+
+        return Blink::once(
+            "karelia-tickets-field-{$collection->handle()}-{$blueprint}-{$handle}",
+            fn () => rescue(fn () => $entry->blueprint()->field($handle), null, false),
+        );
     }
 
     /**
@@ -121,53 +123,51 @@ final class Event
      */
     public function endsAt(): ?Carbon
     {
-        $last = $this->lastDate();
-
-        if (! $last) {
+        if (! $starts = $this->starts()) {
             return null;
         }
 
-        $isRange = $last->gt($this->date());
-        $value = $this->storedDate();
-        $date = $last->copy()->setTimezone(config('app.timezone'));
-        $zone = Statamic::displayTimezone();
+        $ends = $this->ends($starts);
+        $last = ($ends ?? $starts)->start->copy();
 
-        if ($this->isDay(is_array($value) ? $value[$isRange ? 'end' : 'start'] ?? null : $value)) {
-            // "2026-12-01" is that day where the site is. The Control Panel saves midnight
-            // where the editor is, e.g. "2026-11-30 23:00" on a server in UTC.
-            return ($date->isStartOfDay() ? $date->shiftTimezone($zone) : $date->setTimezone($zone))->addDay();
+        if (($ends ?? $starts)->isDay) {
+            return $last->addDay();
         }
 
-        $date->setTimezone($zone);
-
-        return $isRange && ! $date->isStartOfDay()
-            ? $date
-            : $date->copy()->addHours(6)->max($date->endOfDay());
-    }
-
-    /** Is the stored date a day without a time? With nothing stored, the event has the entry's date. */
-    private function isDay(mixed $stored): bool
-    {
-        $field = $this->entry->blueprint()->field($stored ? $this->dateField : 'date');
-
-        return ($field?->type() === 'date' && ! $field->get('time_enabled'))
-            || (is_string($stored) && strlen($stored) === 10);
+        return $ends && ! $last->isStartOfDay()
+            ? $last
+            : $last->copy()->addHours(6)->max($last->endOfDay());
     }
 
     /** Is the event over? One without a date never is. */
     public function isOver(): bool
     {
-        $last = $this->lastDate();
+        $end = $this->endsAt();
 
-        if (! $last || $last->isFuture()) {
-            return false;
-        }
-
-        // Long gone. endsAt() looks up the date field, which is too slow for a list of hundreds of events.
-        return $last->copy()->addDays(3)->isPast() || ! $this->endsAt()->isFuture();
+        return $end !== null && ! $end->isFuture();
     }
 
-    public function dateLabel(): ?string
+    /**
+     * The order with the event's date in the site's timezone. Orders from before 1.1.2 have it in the
+     * server's, and a site can get its timezone after tickets are sold. An event that has moved keeps
+     * the date its tickets were bought for.
+     */
+    public static function withLocalDate(Order $order, ?string $locale = null): Order
+    {
+        $bought = $order->get('event.starts_at') ?? $order->get('event.date');
+        $event = $bought ? self::find($order->eventId()) : null;
+        $date = $event?->date()?->toIso8601String();
+
+        if (! $date || $date === $order->get('event.date')
+            || ! rescue(fn () => $event->starts()->start->equalTo(Carbon::parse($bought)), false, false)) {
+            return $order;
+        }
+
+        // A copy, so that showing an order never changes the one that is saved.
+        return (clone $order)->set('event.date', $date)->set('event.date_label', $event->dateLabel($locale));
+    }
+
+    public function dateLabel(?string $locale = null): ?string
     {
         $date = $this->date();
 
@@ -177,7 +177,7 @@ final class Event
 
         $hasTime = $date->format('H:i') !== '00:00';
 
-        return $date->locale(app()->getLocale())->isoFormat($hasTime ? 'dddd D MMMM YYYY, HH:mm' : 'dddd D MMMM YYYY');
+        return $date->locale($locale ?? app()->getLocale())->isoFormat($hasTime ? 'dddd D MMMM YYYY, HH:mm' : 'dddd D MMMM YYYY');
     }
 
     public function note(): ?string
@@ -302,6 +302,7 @@ final class Event
             'id' => $this->id(),
             'title' => $this->title(),
             'date' => $this->date()?->toIso8601String(),
+            'starts_at' => $this->starts()?->start->toIso8601String(),
             'url' => $this->url(),
         ];
     }

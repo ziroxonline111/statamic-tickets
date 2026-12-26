@@ -3,12 +3,14 @@
 namespace KareliaLabs\Tickets\Tests;
 
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Event as Events;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use KareliaLabs\Tickets\Order;
 use KareliaLabs\Tickets\OrderRepository;
 use KareliaLabs\Tickets\ServiceProvider;
+use Statamic\Events\EntryBlueprintFound;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Entry;
 use Statamic\Testing\AddonTestCase;
@@ -73,6 +75,21 @@ abstract class TestCase extends AddonTestCase
         $entry->save();
 
         return $entry;
+    }
+
+    protected function timezones(string $server, ?string $site = null): void
+    {
+        config(['app.timezone' => $server, 'statamic.system.display_timezone' => $site]);
+        date_default_timezone_set($server);
+        $this->beforeApplicationDestroyed(fn () => date_default_timezone_set('UTC'));
+    }
+
+    /** The date field in the site's blueprint, or none. */
+    protected function dateField(?array $config): void
+    {
+        if ($config !== null) {
+            Events::listen(EntryBlueprintFound::class, fn ($found) => $found->blueprint->ensureField('start_date', $config + ['type' => 'date']));
+        }
     }
 
     protected function fakeStripe(array $overrides = []): void

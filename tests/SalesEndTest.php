@@ -32,6 +32,7 @@ class SalesEndTest extends TestCase
         return [
             'a day' => ['2026-12-01 00:00', $day, '2026-12-01 23:59:59'],
             'a day stored without a time' => ['2026-12-01', $day + ['format' => 'Y-m-d'], '2026-12-01 23:59:59'],
+            'a day in its own format' => ['05/12/2026', $day + ['format' => 'd/m/Y'], '2026-12-05 23:59:59'],
             'a day in a field with a time' => ['2026-12-01', $time, '2026-12-01 23:59:59'],
             'a day in a field the blueprint does not have' => ['2026-12-01', null, '2026-12-01 23:59:59'],
 
@@ -280,7 +281,7 @@ class SalesEndTest extends TestCase
     }
 
     #[Test]
-    public function a_list_of_events_does_not_look_up_the_date_field_of_each_one()
+    public function a_list_of_events_looks_up_the_date_field_once_and_not_for_each_one()
     {
         $this->makeEvent(['start_date' => '2020-01-01 19:30'], 'old');
         $this->makeEvent(['start_date' => '2037-12-01 19:30'], 'new');
@@ -295,7 +296,7 @@ class SalesEndTest extends TestCase
         $past = $report->events()->mapWithKeys(fn ($event) => [$event->id() => $report->summary($event)['past']])->all();
 
         $this->assertSame(['new' => false, 'old' => true], $past);
-        $this->assertSame(0, $lookups);
+        $this->assertSame(1, $lookups);
     }
 
     /** Buys in the last second, and tries again one second later. */
@@ -314,20 +315,6 @@ class SalesEndTest extends TestCase
         $this->assertCount(1, $this->orders(), 'A ticket was sold after the event.');
     }
 
-    private function timezones(string $server, ?string $site = null): void
-    {
-        config(['app.timezone' => $server, 'statamic.system.display_timezone' => $site]);
-        date_default_timezone_set($server);
-        $this->beforeApplicationDestroyed(fn () => date_default_timezone_set('UTC'));
-    }
-
-    /** The date field in the site's blueprint, or none. */
-    private function dateField(?array $config): void
-    {
-        if ($config !== null) {
-            Events::listen(EntryBlueprintFound::class, fn ($found) => $found->blueprint->ensureField('start_date', ['type' => 'date'] + $config));
-        }
-    }
 
     private function typesOnSale(): string
     {

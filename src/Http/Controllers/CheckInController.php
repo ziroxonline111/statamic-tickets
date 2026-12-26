@@ -10,6 +10,7 @@ use KareliaLabs\Tickets\Report;
 use KareliaLabs\Tickets\TicketOffice;
 use Statamic\Facades\User;
 use Statamic\Http\Controllers\CP\CpController;
+use Statamic\Statamic;
 
 /**
  * Check-in at the door, made for a phone: scan the QR code with the camera
@@ -60,7 +61,7 @@ class CheckInController extends CpController
         $result = $office->checkIn($data['code'], $data['event'] ?? null, $user ? ($user->name() ?: $user->email()) : null);
 
         if (! empty($result['checked_in_at'])) {
-            $result['checked_in_at'] = Carbon::parse($result['checked_in_at'])->setTimezone(config('app.timezone'))->format('H:i');
+            $result['checked_in_at'] = Carbon::parse($result['checked_in_at'])->setTimezone(Statamic::displayTimezone())->format('H:i');
         }
 
         if (($data['event'] ?? null) && $event = Event::find($data['event'])) {
